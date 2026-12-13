@@ -79,7 +79,7 @@ _PLATFORMS = ("darwin", "linux")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = cli.ArgumentParser(prog="claude-sessions", description=__doc__)
+    parser = cli.ArgumentParser("claude-sessions", __doc__, add_help=True)
     parser.add_argument(
         "path",
         nargs="?",
