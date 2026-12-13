@@ -5,6 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from claude_sessions import archive
+from claude_sessions.platforms import Platform
 
 
 def state_database(path: Path, key: str, value: object) -> Path:
@@ -35,7 +36,7 @@ def test_an_id_that_isnt_text_is_skipped():
 
 
 def test_on_macos_each_editors_state_is_under_application_support():
-    [code, insiders, cursor, codium] = archive.databases("darwin", Path("/Users/me"), None)
+    [code, insiders, cursor, codium] = archive.databases(Platform.MAC, Path("/Users/me"), None)
     assert code == Path("/Users/me/Library/Application Support/Code/User/globalStorage/state.vscdb")
     assert insiders.parts[5] == "Code - Insiders"
     assert cursor.parts[5] == "Cursor"
@@ -43,16 +44,16 @@ def test_on_macos_each_editors_state_is_under_application_support():
 
 
 def test_on_linux_each_editors_state_is_under_the_config_home():
-    assert archive.databases("linux", Path("/home/me"), None)[2] == Path(
+    assert archive.databases(Platform.LINUX, Path("/home/me"), None)[2] == Path(
         "/home/me/.config/Cursor/User/globalStorage/state.vscdb"
     )
-    assert archive.databases("linux", Path("/home/me"), "/xdg")[0] == Path(
+    assert archive.databases(Platform.LINUX, Path("/home/me"), "/xdg")[0] == Path(
         "/xdg/Code/User/globalStorage/state.vscdb"
     )
 
 
 def test_other_platforms_have_no_editor_state():
-    assert archive.databases("win32", Path("/home/me"), None) == []
+    assert archive.databases(None, Path("/home/me"), None) == []
 
 
 def test_sessions_archived_in_any_editor_count(tmp_path: Path):

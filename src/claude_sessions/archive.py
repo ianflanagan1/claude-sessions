@@ -6,6 +6,9 @@ archiveInactiveSessions days, adds to that list; it doesn't end the session's pr
 import json
 import sqlite3
 from pathlib import Path
+from typing import assert_never
+
+from claude_sessions.platforms import Platform
 
 _EDITORS = ("Code", "Code - Insiders", "Cursor", "VSCodium")
 _STATE = Path("User") / "globalStorage" / "state.vscdb"
@@ -26,17 +29,19 @@ def parse(state: str) -> frozenset[str]:
     return frozenset(i for i in ids if isinstance(i, str))
 
 
-def databases(platform: str, home: Path, config_home: str | None) -> list[Path]:
-    """Where each editor keeps its state on this platform, as sys.platform names it: under
-    ~/Library/Application Support on macOS, and $XDG_CONFIG_HOME, or ~/.config, on Linux. Other
-    platforms have none, so nothing there counts as archived."""
+def databases(platform: Platform | None, home: Path, config_home: str | None) -> list[Path]:
+    """Where each editor keeps its state on this platform: under ~/Library/Application Support
+    on macOS, and $XDG_CONFIG_HOME, or ~/.config, on Linux. Other platforms, None, have none, so
+    nothing there counts as archived."""
     match platform:
-        case "darwin":
+        case Platform.MAC:
             root = home / "Library" / "Application Support"
-        case "linux":
+        case Platform.LINUX:
             root = Path(config_home) if config_home else home / ".config"
-        case _:
+        case None:
             return []
+        case _:
+            assert_never(platform)
     return [root / editor / _STATE for editor in _EDITORS]
 
 

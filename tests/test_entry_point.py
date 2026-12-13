@@ -12,6 +12,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from claude_sessions import platforms
+from claude_sessions.platforms import Platform
+
 BIN = Path(sys.prefix) / "bin" / "claude-sessions"
 WAIT_SECONDS = 10
 OWN_SESSION = "CLAUDE_CODE_SESSION_ID"
@@ -358,9 +361,8 @@ def editor_session(home: Path, pid: int, session_id: str, status: str) -> None:
 
 
 def archive_in_editor(home: Path, session_ids: list[str]) -> None:
-    root = (
-        home / "Library" / "Application Support" if sys.platform == "darwin" else home / ".config"
-    )
+    mac = platforms.named(sys.platform) is Platform.MAC
+    root = home / "Library" / "Application Support" if mac else home / ".config"
     database = root / "Code" / "User" / "globalStorage" / "state.vscdb"
     database.parent.mkdir(parents=True)
     with sqlite3.connect(database) as connection:

@@ -65,18 +65,17 @@ from claude_sessions import (
     closing,
     git,
     listing,
+    platforms,
     processes,
     registry,
     subagents,
     transcript,
 )
 from claude_sessions.activity import Edited, RanIn, Touch
+from claude_sessions.platforms import Platform
 
 # The session running a command, as Claude Code tells the commands it runs.
 _OWN_SESSION = "CLAUDE_CODE_SESSION_ID"
-# Where it's been tried. Elsewhere asking whether a process runs can end it: Windows's os.kill
-# ends a process whatever the signal.
-_PLATFORMS = ("darwin", "linux")
 
 
 @final
@@ -120,21 +119,25 @@ def main() -> int:
         help="with --changes, print it as JSON, alone, for other tools to read",
     )
     args = parser.parse_args(sys.argv[1:], namespace=_Arguments())
+    # Read once, here, and passed in, so that the code below reads as it runs on each platform.
+    system = sys.platform
     if args.json and not args.changes:
         parser.error("--json goes with --changes")
     if args.active and (args.changes or args.close_archived):
         parser.error("--active goes only with the list of sessions")
     if args.close_archived:
         return cli.finish(
-            "claude-sessions --close-archived", lambda: _close_archived(_root(args.path))
+            "claude-sessions --close-archived", lambda: _close_archived(_root(args.path), system)
         )
     if args.changes:
         repo = args.path or "."
         if args.json:
-            return _json("claude-sessions --changes", lambda: attribution.as_json(_attribute(repo)))
-        return cli.finish("claude-sessions --changes", lambda: _show_changes(repo))
+            return _json(
+                "claude-sessions --changes", lambda: attribution.as_json(_attribute(repo, system))
+            )
+        return cli.finish("claude-sessions --changes", lambda: _show_changes(repo, system))
     show = _watch if sys.stdout.isatty() else _print
-    return cli.finish("claude-sessions", lambda: show(args.active, _root(args.path)))
+    return cli.finish("claude-sessions", lambda: show(args.active, _root(args.path), system))
 
 
 def _root(path: str | None) -> str | None:
@@ -164,10 +167,10 @@ def _place(root: str | None, home: Path) -> str | None:
     return None if root is None else listing.from_home(root, str(home))
 
 
-def _close_archived(root: str | None) -> outcome.Done | outcome.NothingToDo:
-    _check_platform()
+def _close_archived(root: str | None, system: str) -> outcome.Done | outcome.NothingToDo:
+    platform = _check_platform(system)
     home = Path.home()
-    closed = _close(home, root, _hidden(home))
+    closed = _close(home, root, _hidden(home, platform))
     if not closed:
         return outcome.NothingToDo(closing.none_to_close(_place(root, home)))
     return outcome.Done(
@@ -176,11 +179,9 @@ def _close_archived(root: str | None) -> outcome.Done | outcome.NothingToDo:
     )
 
 
-def _hidden(home: Path) -> frozenset[str]:
+def _hidden(home: Path, platform: Platform) -> frozenset[str]:
     """The ids of the sessions the editors have archived."""
-    return archive.archived(
-        archive.databases(sys.platform, home, os.environ.get("XDG_CONFIG_HOME"))
-    )
+    return archive.archived(archive.databases(platform, home, os.environ.get("XDG_CONFIG_HOME")))
 
 
 def _close(home: Path, root: str | None, hidden: frozenset[str]) -> list[registry.Entry]:
@@ -213,16 +214,16 @@ def _subagents_running(home: Path, entry: registry.Entry) -> bool:
     return bool(subagents.running(found, entry.status, told, since))
 
 
-def _show_changes(path: str) -> outcome.NothingToDo:
-    report = _attribute(path)
+def _show_changes(path: str, system: str) -> outcome.NothingToDo:
+    report = _attribute(path, system)
     for line in attribution.lines(report):
         print(line)
     return outcome.NothingToDo(attribution.summary(report, str(Path.home())))
 
 
-def _attribute(path: str) -> attribution.Report:
+def _attribute(path: str, system: str) -> attribution.Report:
     """Who made the uncommitted changes in the repository path is in."""
-    _check_platform()
+    _ = _check_platform(system)
     repo = git.toplevel(path)
     if repo is None:
         raise outcome.Precondition(f"{path} isn't in a git repository.")
@@ -271,9 +272,13 @@ def _raise(problem: outcome.Problem) -> None:
     raise problem
 
 
-def _check_platform() -> None:
-    if sys.platform not in _PLATFORMS:
-        raise outcome.Precondition(f"claude-sessions runs on macOS and Linux, not {sys.platform}.")
+def _check_platform(system: str) -> Platform:
+    """The platform sys.platform calls system, or a refusal when claude-sessions doesn't run
+    there."""
+    platform = platforms.named(system)
+    if platform is None:
+        raise outcome.Precondition(f"claude-sessions runs on macOS and Linux, not {system}.")
+    return platform
 
 
 _REFRESH_SECONDS = 2
@@ -286,20 +291,20 @@ _CLEAR_LINE_END = "\x1b[K"
 _CLEAR_BELOW = "\x1b[J"
 
 
-def _print(only_active: bool, root: str | None) -> outcome.NothingToDo:
-    _check_platform()
-    shown, placed = _gather(only_active, root, _hidden(Path.home()))
+def _print(only_active: bool, root: str | None, system: str) -> outcome.NothingToDo:
+    platform = _check_platform(system)
+    shown, placed = _gather(only_active, root, _hidden(Path.home(), platform))
     rows = listing.rows(shown)
     for line in listing.render(rows, datetime.now(UTC), Style.for_stream(sys.stdout), None):
         print(line)
     return outcome.NothingToDo(listing.count_within(placed, _place(root, Path.home())))
 
 
-def _watch(only_active: bool, root: str | None) -> outcome.NothingToDo:
+def _watch(only_active: bool, root: str | None, system: str) -> outcome.NothingToDo:
     """Closes the archived sessions working in root that closing.closable picks and redraws the
     list on the alternate screen, until Ctrl-C or SIGTERM, then leaves the screen as it was, for
     cli.finish to print the last count under."""
-    _check_platform()
+    platform = _check_platform(system)
     signal.signal(signal.SIGTERM, _interrupt)
     colour = Style.for_stream(sys.stdout)
     home = Path.home()
@@ -307,7 +312,7 @@ def _watch(only_active: bool, root: str | None) -> outcome.NothingToDo:
     sys.stdout.write(_ENTER)
     try:
         while True:
-            hidden = _hidden(home)
+            hidden = _hidden(home, platform)
             _close(home, root, hidden)
             shown, placed = _gather(only_active, root, hidden)
             rows = listing.rows(shown)
