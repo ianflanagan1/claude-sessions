@@ -96,13 +96,13 @@ def test_a_record_that_cant_be_read_is_skipped():
 def test_what_its_subagents_did_counts_as_the_sessions_own(tmp_path: Path):
     project = tmp_path / "-home-me-app"
     (project / "s1" / "subagents").mkdir(parents=True)
-    (project / "s1.jsonl").write_text(
+    _ = (project / "s1.jsonl").write_text(
         "\n".join(lines(call("Edit", {"file_path": "/home/me/app/a.py"})))
     )
-    (project / "s1" / "subagents" / "agent-1.jsonl").write_text(
+    _ = (project / "s1" / "subagents" / "agent-1.jsonl").write_text(
         "\n".join(lines(call("Write", {"file_path": "/home/me/app/b.py"})))
     )
-    (project / "s2.jsonl").write_text(
+    _ = (project / "s2.jsonl").write_text(
         "\n".join(lines(call("Write", {"file_path": "/home/me/app/c.py"})))
     )
     assert sorted(t.path for t in activity.read(tmp_path, "s1") if isinstance(t, Edited)) == [
@@ -114,7 +114,7 @@ def test_what_its_subagents_did_counts_as_the_sessions_own(tmp_path: Path):
 def test_what_the_subagents_of_its_workflows_did_counts_as_the_sessions_own(tmp_path: Path):
     run = tmp_path / "-home-me-app" / "s1" / "subagents" / "workflows" / "wf_1"
     run.mkdir(parents=True)
-    (run / "agent-1.jsonl").write_text(
+    _ = (run / "agent-1.jsonl").write_text(
         "\n".join(lines(call("Write", {"file_path": "/home/me/app/b.py"})))
     )
     assert [t.path for t in activity.read(tmp_path, "s1") if isinstance(t, Edited)] == [

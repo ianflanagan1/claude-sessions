@@ -1,13 +1,14 @@
 """Summarising a session's transcript, ~/.claude/projects/<dir>/<session id>.jsonl."""
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from claude_sessions import transcript
 from claude_sessions.transcript import Transcript
 
 
-def lines(*records: dict[str, object]) -> list[str]:
+def lines(*records: Mapping[str, object]) -> list[str]:
     return [json.dumps(r) for r in records]
 
 
@@ -193,7 +194,8 @@ def notification(record_type: str, agent_id: str, at: str) -> dict[str, object]:
             return record | {"message": {"content": [{"type": "text", "text": text}]}}
         case "api-request-blob":
             return record | {"body": {"messages": [{"content": text}]}}
-    raise ValueError(record_type)
+        case _:
+            raise ValueError(record_type)
 
 
 def test_it_tells_when_each_background_subagent_last_stopped():

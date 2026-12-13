@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -119,10 +120,10 @@ def test_a_subagent_never_active_is_not_running():
 def test_a_sessions_subagents_are_read_from_their_transcripts_and_metadata(tmp_path: Path):
     folder = tmp_path / "-home-me-app" / "s1" / "subagents"
     folder.mkdir(parents=True)
-    (folder / "agent-a2.meta.json").write_text(
+    _ = (folder / "agent-a2.meta.json").write_text(
         json.dumps({"description": "Transition fields on move", "requestShape": "background"})
     )
-    (folder / "agent-a2.jsonl").write_text(
+    _ = (folder / "agent-a2.jsonl").write_text(
         json.dumps(
             {
                 "type": "user",
@@ -135,8 +136,8 @@ def test_a_sessions_subagents_are_read_from_their_transcripts_and_metadata(tmp_p
     )
     written = (NOW - timedelta(minutes=1)).timestamp()
     os.utime(folder / "agent-a2.jsonl", (written, written))
-    (folder / "agent-a3.meta.json").write_text("{not json")
-    (folder / "agent-a3.jsonl").write_text("")
+    _ = (folder / "agent-a3.meta.json").write_text("{not json")
+    _ = (folder / "agent-a3.jsonl").write_text("")
     assert subagents.read(tmp_path, "s1", STARTED) == [
         Subagent(
             "a2",
@@ -163,19 +164,19 @@ def test_a_subagent_whose_transcript_was_last_written_before_its_session_started
 ):
     folder = tmp_path / "-home-me-app" / "s1" / "subagents"
     folder.mkdir(parents=True)
-    (folder / "agent-a1.meta.json").write_text("{}")
+    _ = (folder / "agent-a1.meta.json").write_text("{}")
     written = folder / "agent-a1.jsonl"
-    written.write_text("")
+    _ = written.write_text("")
     before = (STARTED - timedelta(minutes=1)).timestamp()
     os.utime(written, (before, before))
     assert subagents.read(tmp_path, "s1", STARTED) == []
 
 
-def _write_agent(folder: Path, agent_id: str, meta: dict[str, object]) -> None:
+def _write_agent(folder: Path, agent_id: str, meta: Mapping[str, object]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"agent-{agent_id}.meta.json").write_text(json.dumps(meta))
+    _ = (folder / f"agent-{agent_id}.meta.json").write_text(json.dumps(meta))
     log = folder / f"agent-{agent_id}.jsonl"
-    log.write_text("")
+    _ = log.write_text("")
     written = (NOW - timedelta(minutes=1)).timestamp()
     os.utime(log, (written, written))
 
@@ -189,7 +190,7 @@ def test_a_workflows_subagents_are_read_with_whether_its_journal_says_each_retur
     run = tmp_path / "-home-me-app" / "s1" / "subagents" / "workflows" / "wf_1"
     _write_agent(run, "a3", IN_RUN)
     _write_agent(run, "a4", IN_RUN | {"description": "write:java"})
-    (run / "journal.jsonl").write_text(json.dumps({"type": "result", "agentId": "a3"}) + "\n")
+    _ = (run / "journal.jsonl").write_text(json.dumps({"type": "result", "agentId": "a3"}) + "\n")
     assert [(s.agent_id, s.meta, s.finished) for s in subagents.read(tmp_path, "s1", STARTED)] == [
         ("a3", Meta("write:csharp", Shape.WORKFLOW), True),
         ("a4", Meta("write:java", Shape.WORKFLOW), False),
@@ -200,7 +201,7 @@ def test_every_subagent_of_a_workflow_that_has_ended_has_finished(tmp_path: Path
     session = tmp_path / "-home-me-app" / "s1"
     _write_agent(session / "subagents" / "workflows" / "wf_1", "a3", IN_RUN)
     (session / "workflows").mkdir()
-    (session / "workflows" / "wf_1.json").write_text(json.dumps({"status": "killed"}))
+    _ = (session / "workflows" / "wf_1.json").write_text(json.dumps({"status": "killed"}))
     assert [s.finished for s in subagents.read(tmp_path, "s1", STARTED)] == [True]
 
 

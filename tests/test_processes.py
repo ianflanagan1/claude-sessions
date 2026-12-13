@@ -18,12 +18,18 @@ def test_the_age_is_read_in_minutes_and_seconds():
 
 
 def test_the_age_is_read_with_hours_and_days():
-    assert processes.parse(f"02:00:01 {STARTED}").age == timedelta(hours=2, seconds=1)
-    assert processes.parse(f"3-02:00:01 {STARTED}").age == timedelta(days=3, hours=2, seconds=1)
+    hours = processes.parse(f"02:00:01 {STARTED}")
+    assert hours is not None
+    assert hours.age == timedelta(hours=2, seconds=1)
+    days = processes.parse(f"3-02:00:01 {STARTED}")
+    assert days is not None
+    assert days.age == timedelta(days=3, hours=2, seconds=1)
 
 
 def test_the_start_is_kept_with_its_spacing_made_single():
-    assert processes.parse("00:01 Sun Nov  1 20:33:39 2026").started == "Sun Nov 1 20:33:39 2026"
+    process = processes.parse("00:01 Sun Nov  1 20:33:39 2026")
+    assert process is not None
+    assert process.started == "Sun Nov 1 20:33:39 2026"
 
 
 def test_output_that_isnt_a_process_is_none():
@@ -38,7 +44,7 @@ def test_a_running_process_is_described_by_ps():
     process = processes.describe(os.getpid())
     assert process is not None
     assert process.age >= timedelta(0)
-    datetime.strptime(process.started, "%a %b %d %H:%M:%S %Y")
+    _ = datetime.strptime(process.started, "%a %b %d %H:%M:%S %Y").astimezone()
 
 
 def test_a_running_process_is_described_the_same_whatever_the_users_locale(
@@ -54,7 +60,7 @@ def test_a_running_process_is_described_the_same_whatever_the_users_locale(
 
 def test_an_ended_process_is_not_described():
     process = subprocess.Popen([sys.executable, "-c", ""])
-    process.wait()
+    _ = process.wait()
     assert processes.describe(process.pid) is None
 
 

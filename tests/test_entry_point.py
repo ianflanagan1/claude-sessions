@@ -12,6 +12,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import msgspec
+
 from claude_sessions import platforms
 from claude_sessions.platforms import Platform
 
@@ -22,24 +24,26 @@ OWN_SESSION = "CLAUDE_CODE_SESSION_ID"
 
 def launch(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = os.environ | {"HOME": str(home), "NO_COLOR": "1"}
-    env.pop("XDG_CONFIG_HOME", None)
-    env.pop(OWN_SESSION, None)
-    return subprocess.run([BIN, *args], capture_output=True, text=True, env=env)
+    _ = env.pop("XDG_CONFIG_HOME", None)
+    _ = env.pop(OWN_SESSION, None)
+    return subprocess.run([BIN, *args], capture_output=True, text=True, env=env, check=False)
 
 
 def launch_from(home: Path, session_id: str, *args: str) -> subprocess.CompletedProcess[str]:
     """claude-sessions run by session_id, as Claude Code runs a command."""
     env = os.environ | {"HOME": str(home), "NO_COLOR": "1", OWN_SESSION: session_id}
-    env.pop("XDG_CONFIG_HOME", None)
-    return subprocess.run([BIN, *args], capture_output=True, text=True, env=env)
+    _ = env.pop("XDG_CONFIG_HOME", None)
+    return subprocess.run([BIN, *args], capture_output=True, text=True, env=env, check=False)
 
 
 def launch_in(home: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """claude-sessions run with cwd as its current directory."""
     env = os.environ | {"HOME": str(home), "NO_COLOR": "1"}
-    env.pop("XDG_CONFIG_HOME", None)
-    env.pop(OWN_SESSION, None)
-    return subprocess.run([BIN, *args], capture_output=True, text=True, env=env, cwd=cwd)
+    _ = env.pop("XDG_CONFIG_HOME", None)
+    _ = env.pop(OWN_SESSION, None)
+    return subprocess.run(
+        [BIN, *args], capture_output=True, text=True, env=env, cwd=cwd, check=False
+    )
 
 
 def session(home: Path, pid: int, session_id: str, status: str, title: str) -> None:
@@ -50,7 +54,7 @@ def session_in(home: Path, cwd: Path, pid: int, session_id: str, status: str, ti
     sessions = home / ".claude" / "sessions"
     sessions.mkdir(parents=True, exist_ok=True)
     record = {"pid": pid, "sessionId": session_id, "cwd": str(cwd), "status": status}
-    (sessions / f"{pid}.json").write_text(json.dumps(record))
+    _ = (sessions / f"{pid}.json").write_text(json.dumps(record))
     prompted(home, session_id, {"type": "ai-title", "aiTitle": title})
 
 
@@ -59,14 +63,14 @@ def prompted(home: Path, session_id: str, *records: dict[str, object]) -> None:
     transcripts = home / ".claude" / "projects" / "-home"
     transcripts.mkdir(parents=True, exist_ok=True)
     prompt = {"type": "user", "timestamp": datetime.now(UTC).isoformat()}
-    (transcripts / f"{session_id}.jsonl").write_text(
+    _ = (transcripts / f"{session_id}.jsonl").write_text(
         "".join(json.dumps(record) + "\n" for record in (prompt, *records))
     )
 
 
 def ended_pid() -> int:
     process = subprocess.Popen([sys.executable, "-c", ""])
-    process.wait()
+    _ = process.wait()
     return process.pid
 
 
@@ -101,7 +105,7 @@ def test_a_session_with_nothing_said_in_it_yet_is_counted_as_blank_but_not_liste
     session(tmp_path, os.getpid(), "s1", "idle", "Fixing the login form")
     sessions = tmp_path / ".claude" / "sessions"
     record = {"pid": os.getppid(), "sessionId": "s2", "status": "idle", "name": "app-86"}
-    (sessions / f"{os.getppid()}.json").write_text(json.dumps(record))
+    _ = (sessions / f"{os.getppid()}.json").write_text(json.dumps(record))
     result = launch(tmp_path)
     assert result.returncode == 0, result.stderr
     [line, count] = result.stdout.splitlines()
@@ -202,10 +206,10 @@ def test_a_background_subagent_still_running_is_listed_under_its_idle_session(tm
     editor_session(tmp_path, os.getpid(), "s1", "idle")
     folder = tmp_path / ".claude" / "projects" / "-home" / "s1" / "subagents"
     folder.mkdir(parents=True)
-    (folder / "agent-a1.meta.json").write_text(
+    _ = (folder / "agent-a1.meta.json").write_text(
         json.dumps({"description": "Transition fields on move", "requestShape": "background"})
     )
-    (folder / "agent-a1.jsonl").write_text(
+    _ = (folder / "agent-a1.jsonl").write_text(
         json.dumps(
             {"type": "user", "isSidechain": True, "timestamp": datetime.now(UTC).isoformat()}
         )
@@ -224,7 +228,7 @@ def test_on_a_terminal_it_redraws_the_list_as_sessions_change_until_interrupted(
     session(tmp_path, os.getpid(), "s1", "busy", "Fixing the login form")
     terminal, its_end = os.openpty()
     env = os.environ | {"HOME": str(tmp_path), "NO_COLOR": "1"}
-    env.pop("XDG_CONFIG_HOME", None)
+    _ = env.pop("XDG_CONFIG_HOME", None)
     process = subprocess.Popen([BIN], stdin=its_end, stdout=its_end, stderr=its_end, env=env)
     os.close(its_end)
     try:
@@ -233,7 +237,7 @@ def test_on_a_terminal_it_redraws_the_list_as_sessions_change_until_interrupted(
         assert "Fixing the login form" in first
 
         session(tmp_path, os.getpid(), "s1", "waiting", "Fixing the login form")
-        read_until(terminal, "1 session (1 waiting).")
+        _ = read_until(terminal, "1 session (1 waiting).")
 
         process.send_signal(signal.SIGINT)
         # Read before the process ends: macOS drops what's unread once it closes the terminal.
@@ -253,11 +257,11 @@ def test_on_a_terminal_it_keeps_an_archived_session_whose_process_has_just_start
     archive_in_editor(tmp_path, ["s1"])
     terminal, its_end = os.openpty()
     env = os.environ | {"HOME": str(tmp_path), "NO_COLOR": "1"}
-    env.pop("XDG_CONFIG_HOME", None)
+    _ = env.pop("XDG_CONFIG_HOME", None)
     watcher = subprocess.Popen([BIN], stdin=its_end, stdout=its_end, stderr=its_end, env=env)
     os.close(its_end)
     try:
-        read_until(terminal, "1 session (1 idle).")
+        _ = read_until(terminal, "1 session (1 idle).")
         watcher.send_signal(signal.SIGINT)
         last = read_until(terminal, "➖ 1 session (1 idle).")
         assert "Closed" not in last
@@ -356,7 +360,7 @@ def editor_session(home: Path, pid: int, session_id: str, status: str) -> None:
         "entrypoint": "claude-vscode",
         "procStart": started,
     }
-    (sessions / f"{pid}.json").write_text(json.dumps(record))
+    _ = (sessions / f"{pid}.json").write_text(json.dumps(record))
     prompted(home, session_id)
 
 
@@ -366,10 +370,10 @@ def archive_in_editor(home: Path, session_ids: list[str]) -> None:
     database = root / "Code" / "User" / "globalStorage" / "state.vscdb"
     database.parent.mkdir(parents=True)
     with sqlite3.connect(database) as connection:
-        connection.execute(
+        _ = connection.execute(
             "CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)"
         )
-        connection.execute(
+        _ = connection.execute(
             "INSERT INTO ItemTable VALUES (?, ?)",
             ("Anthropic.claude-code", json.dumps({"hiddenSessionIds": session_ids})),
         )
@@ -380,8 +384,11 @@ def went(home: Path, pid: int, status: str, ago: timedelta) -> None:
     """Changes the status of the session pid runs, as Claude Code does, ago."""
     record_file = home / ".claude" / "sessions" / f"{pid}.json"
     at = round((time.time() - ago.total_seconds()) * 1000)
-    record = json.loads(record_file.read_text()) | {"status": status, "statusUpdatedAt": at}
-    record_file.write_text(json.dumps(record))
+    record = msgspec.json.decode(record_file.read_text(), type=dict[str, object]) | {
+        "status": status,
+        "statusUpdatedAt": at,
+    }
+    _ = record_file.write_text(json.dumps(record))
 
 
 def test_a_session_that_has_just_finished_a_turn_is_done(tmp_path: Path):
@@ -403,13 +410,13 @@ def test_a_session_idle_for_two_minutes_is_idle_again(tmp_path: Path):
 
 def test_changes_tells_which_running_session_edited_each_uncommitted_file(tmp_path: Path):
     repo = committed_repository(tmp_path / "repo")
-    (repo / "a.py").write_text("changed")
-    (repo / "notes.txt").write_text("mine")
+    _ = (repo / "a.py").write_text("changed")
+    _ = (repo / "notes.txt").write_text("mine")
     session(tmp_path, os.getpid(), "s1", "busy", "Fixing the login form")
     edit(tmp_path, "s1", repo / "a.py")
     result = launch_from(tmp_path, "s1", "--changes", str(repo), "--json")
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {
+    assert msgspec.json.decode(result.stdout, type=dict[str, object]) == {
         "repo": str(repo),
         "files": [
             {
@@ -434,7 +441,7 @@ def test_changes_tells_which_running_session_edited_each_uncommitted_file(tmp_pa
 
 def test_changes_lists_each_file_with_who_edited_it(tmp_path: Path):
     repo = committed_repository(tmp_path / "repo")
-    (repo / "a.py").write_text("changed")
+    _ = (repo / "a.py").write_text("changed")
     session(tmp_path, os.getpid(), "s1", "busy", "Fixing the login form")
     edit(tmp_path, "s1", repo / "a.py")
     result = launch(tmp_path, "--changes", str(repo / "src"))
@@ -447,7 +454,7 @@ def test_changes_lists_each_file_with_who_edited_it(tmp_path: Path):
 
 def test_changes_without_a_path_is_of_the_repository_here(tmp_path: Path):
     repo = committed_repository(tmp_path / "repo")
-    (repo / "a.py").write_text("changed")
+    _ = (repo / "a.py").write_text("changed")
     result = launch_in(tmp_path, repo / "src", "--changes")
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
@@ -465,13 +472,13 @@ def test_changes_outside_a_repository_says_so(tmp_path: Path):
 
 def committed_repository(directory: Path) -> Path:
     (directory / "src").mkdir(parents=True)
-    (directory / "a.py").write_text("a")
+    _ = (directory / "a.py").write_text("a")
     for args in (
         ["init", "-q"],
         ["add", "a.py"],
         ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"],
     ):
-        subprocess.run(["git", "-C", str(directory), *args], capture_output=True, check=True)
+        _ = subprocess.run(["git", "-C", str(directory), *args], capture_output=True, check=True)
     return Path(os.path.realpath(directory))
 
 
@@ -486,4 +493,4 @@ def edit(home: Path, session_id: str, path: Path) -> None:
         "message": {"content": [use]},
     }
     with (home / ".claude" / "projects" / "-home" / f"{session_id}.jsonl").open("a") as file:
-        file.write(json.dumps(record) + "\n")
+        _ = file.write(json.dumps(record) + "\n")

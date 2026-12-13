@@ -11,10 +11,10 @@ from claude_sessions.platforms import Platform
 def state_database(path: Path, key: str, value: object) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as connection:
-        connection.execute(
+        _ = connection.execute(
             "CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)"
         )
-        connection.execute("INSERT INTO ItemTable VALUES (?, ?)", (key, json.dumps(value)))
+        _ = connection.execute("INSERT INTO ItemTable VALUES (?, ?)", (key, json.dumps(value)))
     connection.close()
     return path
 
@@ -69,5 +69,5 @@ def test_sessions_archived_in_any_editor_count(tmp_path: Path):
 def test_a_database_without_the_extensions_state_archives_none(tmp_path: Path):
     other = state_database(tmp_path / "a.vscdb", "other.extension", {"hiddenSessionIds": ["s1"]})
     broken = tmp_path / "b.vscdb"
-    broken.write_text("not a database")
+    _ = broken.write_text("not a database")
     assert archive.archived([other, broken]) == frozenset()
