@@ -47,9 +47,9 @@ checks the code once as macOS and once as Linux, and reads the other's side of
 a `sys.platform` comparison as unreachable.
 
 Parallel agent sessions each work in a slot of the agent worktree pool
-(`task agent:start`; see `~/projects/agent-worktrees/README.md`), configured by
+(`task agent:start`; see `~/projects/go/agent-worktrees/README.md`), configured by
 `.agent-worktrees.toml`. A slot is at `~/agent-worktrees/cli/claude-sessions/slot-NN`, so a
 path to anything outside the repository must not be relative. Each slot builds
 its own `.venv` from `uv.lock`.
 
-@~/projects/agent-worktrees/AGENT.md
+@~/projects/go/agent-worktrees/AGENT.md
