@@ -335,8 +335,13 @@ def sleeper() -> subprocess.Popen[bytes]:
 
 
 def editor_session(home: Path, pid: int, session_id: str, status: str) -> None:
+    # Claude Code records procStart as ps gives it in the C locale, whatever the user's locale.
     started = subprocess.run(
-        ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, check=True
+        ["ps", "-o", "lstart=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=os.environ | {"LC_ALL": "C"},
     ).stdout.strip()
     sessions = home / ".claude" / "sessions"
     sessions.mkdir(parents=True, exist_ok=True)

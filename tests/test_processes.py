@@ -5,6 +5,8 @@ import subprocess
 import sys
 from datetime import datetime, timedelta
 
+import pytest
+
 from claude_sessions import processes
 from claude_sessions.processes import Process
 
@@ -37,6 +39,17 @@ def test_a_running_process_is_described_by_ps():
     assert process is not None
     assert process.age >= timedelta(0)
     datetime.strptime(process.started, "%a %b %d %H:%M:%S %Y")
+
+
+def test_a_running_process_is_described_the_same_whatever_the_users_locale(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv("LC_ALL", "en_GB.UTF-8")
+    monkeypatch.setenv("LC_TIME", "en_GB.UTF-8")
+    monkeypatch.setenv("LANG", "en_GB.UTF-8")
+    process = processes.describe(os.getpid())
+    assert process is not None
+    assert processes.started_at(process.started) is not None
 
 
 def test_an_ended_process_is_not_described():

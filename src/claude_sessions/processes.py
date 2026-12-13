@@ -50,10 +50,15 @@ def started_at(started: str | None) -> datetime | None:
 
 
 def describe(pid: int) -> Process | None:
-    """The running process with this pid, or None when there's none or ps can't say."""
+    """The running process with this pid, or None when there's none or ps can't say. ps runs in
+    the C locale, since lstart follows the user's locale otherwise (day before month in en_GB),
+    and Claude Code records procStart in the C locale's form."""
     try:
         result = subprocess.run(
-            ["ps", "-o", "etime=,lstart=", "-p", str(pid)], capture_output=True, text=True
+            ["ps", "-o", "etime=,lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            env=os.environ | {"LC_ALL": "C"},
         )
     except OSError:
         return None
