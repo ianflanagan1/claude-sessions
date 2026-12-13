@@ -41,6 +41,12 @@ _PROJECT_MIN = 35
 # attention thins with length even in a 1M window, and a 200k one compacts at about 160k.
 _CONTEXT_LARGE = 100_000
 _CONTEXT_RESTART = 150_000
+# Seconds in each unit an age is shown in.
+_MINUTE = 60
+_HOUR = 60 * _MINUTE
+_DAY = 24 * _HOUR
+# Tokens from which a count is shown in thousands, as 153k.
+_THOUSAND = 1000
 
 
 @final
@@ -116,8 +122,9 @@ def session(
     location: str,
     branch: str | None,
     running: Sequence[Subagent],
-    archived: bool,
     now: datetime,
+    *,
+    archived: bool,
 ) -> Session:
     """A session as listed: at location, on branch, under its title, with the subagents it
     has running, and archived or not. It's blank when idle with no prompt or reply in its
@@ -229,7 +236,7 @@ def render(rows: Sequence[Row], now: datetime, colour: Style, width: int | None)
     if width is not None and _TITLE in widths:
         others = sum(widths[i] for i in shown if i != _TITLE) + len(_GAP) * (len(shown) - 1)
         widths[_TITLE] = min(widths[_TITLE], max(width - others, 1))
-    lines = []
+    lines: list[str] = []
     for r, row in zip(rows, cells, strict=True):
         row[_TITLE] = _fit(row[_TITLE], widths[_TITLE])
         cells_shown = [_styled(i, r, row[i], widths[i], colour) for i in shown]
@@ -259,13 +266,13 @@ def age(when: datetime | None, now: datetime) -> str:
     if when is None:
         return "?"
     seconds = int((now - when).total_seconds())
-    if seconds < 60:
+    if seconds < _MINUTE:
         return "now"
-    if seconds < 3600:
-        return f"{seconds // 60}m"
-    if seconds < 86400:
-        return f"{seconds // 3600}h"
-    return f"{seconds // 86400}d"
+    if seconds < _HOUR:
+        return f"{seconds // _MINUTE}m"
+    if seconds < _DAY:
+        return f"{seconds // _HOUR}h"
+    return f"{seconds // _DAY}d"
 
 
 def count(sessions: Sequence[Session]) -> str:
@@ -376,7 +383,7 @@ def from_home(path: str, home: str) -> str:
 def _tokens(n: int | None) -> str:
     if n is None:
         return ""
-    return str(n) if n < 1000 else f"{n // 1000}k"
+    return str(n) if n < _THOUSAND else f"{n // _THOUSAND}k"
 
 
 def _here(locations: Sequence[str]) -> list[str]:
@@ -401,7 +408,7 @@ def _tail(text: str, size: int) -> str:
     return text if len(text) <= size else "…" + text[len(text) - size + 1 :]
 
 
-def _cell(text: str, width: int, right: bool, colour: Style, code: str) -> str:
+def _cell(text: str, width: int, colour: Style, code: str, *, right: bool) -> str:
     """text padded to width, coloured but not its padding."""
     padding = " " * (width - len(text))
     styled = colour(code, text) if code else text
@@ -415,7 +422,7 @@ def _styled(column: int, row: Row, text: str, width: int, colour: Style) -> str:
     if column == _TITLE:
         return _title_cell(row, text, width, colour)
     code = _context_colour(row.context_tokens) if column == _CONTEXT else ""
-    return _cell(text, width, column == _CONTEXT, colour, code)
+    return _cell(text, width, colour, code, right=column == _CONTEXT)
 
 
 def _status_cell(row: Row, width: int, colour: Style) -> str:
@@ -431,14 +438,18 @@ def _title_cell(row: Row, text: str, width: int, colour: Style) -> str:
     a subagent's mark grey, as long as it's not been cut away."""
     match row:
         case Session():
-            return _cell(text, width, False, colour, BOLD if row.user_named else "")
+            return _cell(text, width, colour, BOLD if row.user_named else "", right=False)
         case Subagent() if text.startswith(_SUBAGENT_MARK):
             rest = _cell(
-                text.removeprefix(_SUBAGENT_MARK), width - len(_SUBAGENT_MARK), False, colour, ""
+                text.removeprefix(_SUBAGENT_MARK),
+                width - len(_SUBAGENT_MARK),
+                colour,
+                "",
+                right=False,
             )
             return colour(GREY, _SUBAGENT_MARK) + rest
         case Subagent():
-            return _cell(text, width, False, colour, "")
+            return _cell(text, width, colour, "", right=False)
         case _:
             assert_never(row)
 

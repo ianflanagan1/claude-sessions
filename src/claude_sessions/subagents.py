@@ -11,7 +11,6 @@ run's. The format is Claude Code's own and may change, so a file or field that i
 is skipped, not an error: a subagent left out, never one listed as running for good.
 """
 
-import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -19,7 +18,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import assert_never, final
 
-from claude_sessions import transcript
+from claude_sessions import decoded, transcript
 from claude_sessions.transcript import Transcript
 
 _ACTIVE = ("busy", "waiting")
@@ -60,26 +59,24 @@ class Subagent:
 
 def meta(record: object) -> Meta | None:
     """What a subagent's metadata says, or None when it isn't a record."""
-    if not isinstance(record, dict):
+    table = decoded.as_table(record)
+    if table is None:
         return None
-    if record.get("inWorkflowRun") is True:
+    if table.get("inWorkflowRun") is True:
         shape = Shape.WORKFLOW
-    elif record.get("requestShape") == _BACKGROUND:
+    elif table.get("requestShape") == _BACKGROUND:
         shape = Shape.BACKGROUND
     else:
         shape = Shape.FOREGROUND
-    return Meta(title=_text(record, "description") or _text(record, "agentType"), shape=shape)
+    return Meta(title=_text(table, "description") or _text(table, "agentType"), shape=shape)
 
 
 def returned(journal: Iterable[str]) -> frozenset[str]:
     """The agent ids of the subagents whose result the lines of a workflow run's journal record."""
     found: set[str] = set()
     for line in journal:
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict) and record.get("type") == _RESULT:
+        record = decoded.table(line)
+        if record is not None and record.get("type") == _RESULT:
             agent_id = _text(record, "agentId")
             if agent_id is not None:
                 found.add(agent_id)
@@ -121,14 +118,14 @@ def read(projects_dir: Path, session_id: str, since: datetime | None) -> list[Su
 
 
 def _read(folder: Path, since: datetime, finished: Callable[[str], bool]) -> list[Subagent]:
-    found = []
+    found: list[Subagent] = []
     for path in sorted(folder.glob(f"{_PREFIX}*{_META}")):
         agent_id = path.name.removeprefix(_PREFIX).removesuffix(_META)
         log = path.with_name(f"{_PREFIX}{agent_id}.jsonl")
         try:
             if datetime.fromtimestamp(log.stat().st_mtime, UTC) < since:
                 continue
-            about = meta(json.loads(path.read_text()))
+            about = meta(decoded.table(path.read_text()))
             if about is None:
                 continue
             with log.open(encoding="utf-8", errors="replace") as lines:
@@ -148,7 +145,7 @@ def _finished(session_dir: Path, run: Path) -> Callable[[str], bool]:
         with (run / _JOURNAL).open(encoding="utf-8", errors="replace") as lines:
             done = returned(lines)
     except OSError:
-        done = frozenset()
+        done = frozenset[str]()
     return lambda agent_id: agent_id in done
 
 

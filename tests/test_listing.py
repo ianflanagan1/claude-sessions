@@ -56,7 +56,8 @@ SESSION = Session(
 
 def test_a_session_is_titled_by_claude_and_found_where_it_last_worked():
     assert (
-        listing.session(ENTRY, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW) == SESSION
+        listing.session(ENTRY, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False)
+        == SESSION
     )
 
 
@@ -78,31 +79,35 @@ def test_its_directory_is_where_it_last_worked_else_where_it_started():
 
 def test_a_name_you_gave_the_session_is_its_title():
     entry = replace(ENTRY, name="list sessions", named_by="user")
-    session = listing.session(entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW)
+    session = listing.session(
+        entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
+    )
     assert (session.title, session.user_named) == ("list sessions", True)
 
 
 def test_a_name_claude_code_gave_it_is_its_title_but_not_yours():
     entry = replace(ENTRY, name="Assess PHP", named_by="auto")
-    session = listing.session(entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW)
+    session = listing.session(
+        entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
+    )
     assert (session.title, session.user_named) == ("Assess PHP", False)
 
 
 def test_a_name_you_gave_before_the_first_prompt_is_its_title():
     told = replace(TRANSCRIPT, custom_title="Go proven-purity 3")
-    session = listing.session(ENTRY, told, "~/projects/app/src", "main", [], False, NOW)
+    session = listing.session(ENTRY, told, "~/projects/app/src", "main", [], NOW, archived=False)
     assert (session.title, session.user_named) == ("Go proven-purity 3", True)
 
 
 def test_a_name_in_claude_codes_record_of_the_session_comes_before_the_transcripts():
     entry = replace(ENTRY, name="Go proven-purity 4", named_by="user")
     told = replace(TRANSCRIPT, custom_title="Go proven-purity 3")
-    session = listing.session(entry, told, "~/projects/app/src", "main", [], False, NOW)
+    session = listing.session(entry, told, "~/projects/app/src", "main", [], NOW, archived=False)
     assert session.title == "Go proven-purity 4"
 
 
 def test_without_a_transcript_it_is_where_it_started_and_named_after_its_directory():
-    session = listing.session(ENTRY, UNKNOWN, "~/projects/app", None, [], False, NOW)
+    session = listing.session(ENTRY, UNKNOWN, "~/projects/app", None, [], NOW, archived=False)
     assert session == Session(
         status="idle",
         location="~/projects/app",
@@ -120,21 +125,27 @@ def test_without_a_transcript_it_is_where_it_started_and_named_after_its_directo
 
 def test_an_idle_session_with_nothing_said_in_it_is_blank():
     unsaid = replace(TRANSCRIPT, started=False)
-    assert listing.session(ENTRY, unsaid, "~/projects/app", None, [], False, NOW).blank
+    assert listing.session(ENTRY, unsaid, "~/projects/app", None, [], NOW, archived=False).blank
 
 
 def test_a_session_with_a_prompt_or_reply_in_it_is_not_blank():
-    assert not listing.session(ENTRY, TRANSCRIPT, "~/projects/app/src", None, [], False, NOW).blank
+    assert not listing.session(
+        ENTRY, TRANSCRIPT, "~/projects/app/src", None, [], NOW, archived=False
+    ).blank
 
 
 def test_a_session_busy_or_waiting_on_its_first_prompt_is_not_blank():
     for status in ("busy", "waiting", None):
         entry = replace(ENTRY, status=status)
-        assert not listing.session(entry, UNKNOWN, "~/projects/app", None, [], False, NOW).blank
+        assert not listing.session(
+            entry, UNKNOWN, "~/projects/app", None, [], NOW, archived=False
+        ).blank
 
 
 def test_a_session_with_subagents_running_is_not_blank():
-    assert not listing.session(ENTRY, UNKNOWN, "~/projects/app", None, [HELPER], False, NOW).blank
+    assert not listing.session(
+        ENTRY, UNKNOWN, "~/projects/app", None, [HELPER], NOW, archived=False
+    ).blank
 
 
 def test_blank_sessions_are_not_listed():
@@ -145,14 +156,16 @@ def test_blank_sessions_are_not_listed():
 def test_a_session_idle_for_under_two_minutes_is_done():
     entry = replace(ENTRY, status_changed=NOW - timedelta(seconds=119))
     assert listing.session(
-        entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW
+        entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
     ) == replace(SESSION, status="done")
 
 
 def test_a_session_idle_for_two_minutes_or_more_is_idle():
     entry = replace(ENTRY, status_changed=NOW - timedelta(minutes=2))
     assert (
-        listing.session(entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW).status
+        listing.session(
+            entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
+        ).status
         == "idle"
     )
 
@@ -161,7 +174,9 @@ def test_a_session_busy_or_waiting_since_a_moment_ago_is_not_done():
     for status in ("busy", "waiting"):
         entry = replace(ENTRY, status=status, status_changed=NOW - timedelta(seconds=5))
         assert (
-            listing.session(entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW).status
+            listing.session(
+                entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
+            ).status
             == status
         )
 
@@ -169,14 +184,17 @@ def test_a_session_busy_or_waiting_since_a_moment_ago_is_not_done():
 def test_a_session_just_opened_with_nothing_said_in_it_is_not_done():
     entry = replace(ENTRY, status_changed=NOW - timedelta(seconds=5))
     unsaid = replace(TRANSCRIPT, started=False)
-    assert listing.session(entry, unsaid, "~/projects/app", "main", [], False, NOW).status == "idle"
+    assert (
+        listing.session(entry, unsaid, "~/projects/app", "main", [], NOW, archived=False).status
+        == "idle"
+    )
 
 
 def test_a_session_whose_subagent_is_still_at_work_is_not_done():
     entry = replace(ENTRY, status_changed=NOW - timedelta(seconds=5))
     assert (
         listing.session(
-            entry, TRANSCRIPT, "~/projects/app/src", "main", [HELPER], False, NOW
+            entry, TRANSCRIPT, "~/projects/app/src", "main", [HELPER], NOW, archived=False
         ).status
         == "idle"
     )
@@ -185,7 +203,9 @@ def test_a_session_whose_subagent_is_still_at_work_is_not_done():
 def test_a_session_whose_status_change_is_unknown_is_not_done():
     entry = replace(ENTRY, status_changed=None)
     assert (
-        listing.session(entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW).status
+        listing.session(
+            entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
+        ).status
         == "idle"
     )
 
@@ -218,7 +238,9 @@ def test_each_status_has_its_colour():
 
 
 def test_a_session_archived_in_its_editor_is_marked_archived():
-    session = listing.session(ENTRY, TRANSCRIPT, "~/projects/app/src", "main", [], True, NOW)
+    session = listing.session(
+        ENTRY, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=True
+    )
     assert session == replace(SESSION, archived=True)
 
 
@@ -267,7 +289,9 @@ def test_an_archived_session_waiting_or_busy_is_active():
 def test_a_status_change_after_its_latest_message_is_its_latest_activity():
     entry = replace(ENTRY, updated=NOW - timedelta(minutes=1))
     assert (
-        listing.session(entry, TRANSCRIPT, "~/projects/app/src", "main", [], False, NOW).last_active
+        listing.session(
+            entry, TRANSCRIPT, "~/projects/app/src", "main", [], NOW, archived=False
+        ).last_active
         == entry.updated
     )
 
@@ -528,7 +552,13 @@ def test_a_sessions_subagents_are_listed_in_the_order_they_started_however_recen
     first = replace(HELPER, title="first", first_active=NOW - timedelta(minutes=9))
     unknown = replace(HELPER, title="unknown", first_active=None)
     session = listing.session(
-        ENTRY, TRANSCRIPT, "~/projects/app/src", "main", [unknown, HELPER, first], False, NOW
+        ENTRY,
+        TRANSCRIPT,
+        "~/projects/app/src",
+        "main",
+        [unknown, HELPER, first],
+        NOW,
+        archived=False,
     )
     assert session.subagents == (first, HELPER, unknown)
 

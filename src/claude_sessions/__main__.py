@@ -137,14 +137,16 @@ def main() -> int:
             )
         return cli.finish("claude-sessions --changes", lambda: _show_changes(repo, system))
     show = _watch if sys.stdout.isatty() else _print
-    return cli.finish("claude-sessions", lambda: show(args.active, _root(args.path), system))
+    return cli.finish(
+        "claude-sessions", lambda: show(_root(args.path), system, only_active=args.active)
+    )
 
 
 def _root(path: str | None) -> str | None:
     """The directory path names, symbolic links resolved, as each session's is to compare."""
     if path is None:
         return None
-    if not os.path.isdir(path):
+    if not Path(path).is_dir():
         raise outcome.Precondition(f"{path} isn't a directory.")
     return os.path.realpath(path)
 
@@ -231,7 +233,7 @@ def _attribute(path: str, system: str) -> attribution.Report:
     committed = {change.path: git.last_commit_to(repo, change.path) for change in changes}
     claude = Path.home() / ".claude"
     own = os.environ.get(_OWN_SESSION)
-    workers = []
+    workers: list[attribution.Worker] = []
     for entry in registry.running(claude / "sessions"):
         told = transcript.read(claude / "projects", entry.session_id)
         session = attribution.Session(
@@ -291,30 +293,30 @@ _CLEAR_LINE_END = "\x1b[K"
 _CLEAR_BELOW = "\x1b[J"
 
 
-def _print(only_active: bool, root: str | None, system: str) -> outcome.NothingToDo:
+def _print(root: str | None, system: str, *, only_active: bool) -> outcome.NothingToDo:
     platform = _check_platform(system)
-    shown, placed = _gather(only_active, root, _hidden(Path.home(), platform))
+    shown, placed = _gather(root, _hidden(Path.home(), platform), only_active=only_active)
     rows = listing.rows(shown)
     for line in listing.render(rows, datetime.now(UTC), Style.for_stream(sys.stdout), None):
         print(line)
     return outcome.NothingToDo(listing.count_within(placed, _place(root, Path.home())))
 
 
-def _watch(only_active: bool, root: str | None, system: str) -> outcome.NothingToDo:
+def _watch(root: str | None, system: str, *, only_active: bool) -> outcome.NothingToDo:
     """Closes the archived sessions working in root that closing.closable picks and redraws the
     list on the alternate screen, until Ctrl-C or SIGTERM, then leaves the screen as it was, for
     cli.finish to print the last count under."""
     platform = _check_platform(system)
-    signal.signal(signal.SIGTERM, _interrupt)
+    _ = signal.signal(signal.SIGTERM, _interrupt)
     colour = Style.for_stream(sys.stdout)
     home = Path.home()
     summary = "Stopped."
-    sys.stdout.write(_ENTER)
+    _ = sys.stdout.write(_ENTER)
     try:
         while True:
             hidden = _hidden(home, platform)
-            _close(home, root, hidden)
-            shown, placed = _gather(only_active, root, hidden)
+            _ = _close(home, root, hidden)
+            shown, placed = _gather(root, hidden, only_active=only_active)
             rows = listing.rows(shown)
             summary = listing.count_within(placed, _place(root, home))
             size = shutil.get_terminal_size()
@@ -322,33 +324,33 @@ def _watch(only_active: bool, root: str | None, system: str) -> outcome.NothingT
             fit = rows[: listing.fitting(len(rows), size.lines)]
             lines = listing.render(fit, datetime.now(UTC), colour, size.columns)
             frame = listing.screen(lines, len(rows), colour(GREY, summary), size.lines)
-            sys.stdout.write(
+            _ = sys.stdout.write(
                 _HOME + "\n".join(line + _CLEAR_LINE_END for line in frame) + _CLEAR_BELOW
             )
-            sys.stdout.flush()
+            _ = sys.stdout.flush()
             time.sleep(_REFRESH_SECONDS)
     except KeyboardInterrupt:
         pass  # How you stop watching.
     finally:
-        sys.stdout.write(_LEAVE)
-        sys.stdout.flush()
+        _ = sys.stdout.write(_LEAVE)
+        _ = sys.stdout.flush()
     return outcome.NothingToDo(summary)
 
 
-def _interrupt(signum: int, frame: object) -> None:
+def _interrupt(_signum: int, _frame: object) -> None:
     """SIGTERM stops watching as Ctrl-C does, so the screen is restored."""
     raise KeyboardInterrupt
 
 
 def _gather(
-    only_active: bool, root: str | None, hidden: frozenset[str]
+    root: str | None, hidden: frozenset[str], *, only_active: bool
 ) -> tuple[list[listing.Session], list[listing.Session]]:
     """The sessions to show, in order, and those to count, blank ones among them, each marked
     archived when an editor has archived it (hidden holds the ids archived). With a root, only
     those working in it or below it are shown and counted. Blank ones aren't shown."""
     home = Path.home()
     claude = home / ".claude"
-    placed = []
+    placed: list[listing.Session] = []
     branches: dict[str, str | None] = {}  # Many sessions share a directory; ask git once for each.
 
     def branch(directory: str | None) -> str | None:
@@ -365,7 +367,7 @@ def _gather(
         directory = listing.directory(entry, told)
         since = processes.started_at(entry.process_started)
         found = subagents.read(claude / "projects", entry.session_id, since)
-        running = []
+        running: list[listing.Subagent] = []
         for s in subagents.running(found, entry.status, told, since):
             where = listing.subagent_directory(s, directory)
             running.append(listing.subagent(s, _location(where, root, home), branch(where)))
@@ -373,7 +375,9 @@ def _gather(
             archived = closing.archived_in_editor(entry, hidden)
             where = _location(directory, root, home)
             placed.append(
-                listing.session(entry, told, where, branch(directory), running, archived, now)
+                listing.session(
+                    entry, told, where, branch(directory), running, now, archived=archived
+                )
             )
     listed = listing.started(placed)
     shown = listing.ordered(listing.active(listed) if only_active else listed)

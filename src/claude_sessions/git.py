@@ -9,6 +9,8 @@ from typing import final
 
 # A rename or copy is followed in `git status -z` by the path it came from.
 _FROM_ANOTHER = ("R", "C")
+# The shortest entry of `git status -z`: two status letters, a space and a path of one character.
+_SHORTEST = 4
 
 
 @final
@@ -42,13 +44,13 @@ def changed(repo: str) -> list[Change]:
     untracked file listed rather than its directory."""
     listed = _output(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     entries = iter(listed.split("\0") if listed else [])
-    changes = []
+    changes: list[Change] = []
     for entry in entries:
-        if len(entry) < 4:
+        if len(entry) < _SHORTEST:
             continue
         changes.append(Change(entry[:2], entry[3:]))
         if entry[0] in _FROM_ANOTHER:
-            next(entries, None)
+            _ = next(entries, None)
     return changes
 
 

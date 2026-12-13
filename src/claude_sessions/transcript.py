@@ -5,13 +5,14 @@ The format is Claude Code's own and may change, so a record or field that isn't 
 skipped, not an error.
 """
 
-import json
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import final
+
+from claude_sessions import decoded
 
 # Replies Claude Code makes up itself, such as for an interrupted turn, name this model.
 _SYNTHETIC = "<synthetic>"
@@ -48,28 +49,30 @@ class Transcript:
     """When it was last told each of its background subagents had stopped, by agent id."""
 
 
-UNKNOWN = Transcript(None, None, None, None, None, None, None, False, False, {})
+UNKNOWN = Transcript(
+    None, None, None, None, None, None, None, started=False, ended=False, subagents_stopped={}
+)
 
 
 def summarise(lines: Iterable[str]) -> Transcript:
     """What the lines of a session's transcript tell, the latest of each. Its subagents' messages,
     which it can carry too, are left out."""
-    return _summarise(lines, False)
+    return _summarise(lines, sidechain=False)
 
 
 def summarise_subagent(lines: Iterable[str]) -> Transcript:
     """What the lines of a subagent's own transcript tell, the latest of each. All its messages
     are marked as a sidechain, the subagent's."""
-    return _summarise(lines, True)
+    return _summarise(lines, sidechain=True)
 
 
-def _summarise(lines: Iterable[str], sidechain: bool) -> Transcript:
+def _summarise(lines: Iterable[str], *, sidechain: bool) -> Transcript:
     ai_title = custom_title = cwd = model = None
     context_tokens = first_activity = last_activity = None
     started = ended = False
     stopped: dict[str, datetime] = {}
     for line in lines:
-        record = _record(line)
+        record = decoded.table(line)
         if record is None:
             continue
         kind = record.get("type")
@@ -121,44 +124,36 @@ def read(projects_dir: Path, session_id: str) -> Transcript:
     return UNKNOWN
 
 
-def _record(line: str) -> dict[str, object] | None:
-    try:
-        record = json.loads(line)
-    except ValueError:
-        return None
-    return record if isinstance(record, dict) else None
-
-
 def _stopped_in(record: dict[str, object]) -> list[str]:
     """The agent ids of the background subagents the record tells have stopped."""
-    return [agent_id for text in _strings(record) for agent_id in _STOPPED.findall(text)]
+    return [found.group(1) for text in _strings(record) for found in _STOPPED.finditer(text)]
 
 
 def _strings(value: object) -> Iterator[str]:
     """Every string in value, however deep."""
     if isinstance(value, str):
         yield value
-    elif isinstance(value, dict):
-        for item in value.values():
+    elif (table := decoded.as_table(value)) is not None:
+        for item in table.values():
             yield from _strings(item)
-    elif isinstance(value, list):
-        for item in value:
+    elif (items := decoded.as_list(value)) is not None:
+        for item in items:
             yield from _strings(item)
 
 
 def _stop_reason(record: dict[str, object]) -> object:
-    message = record.get("message")
-    return message.get("stop_reason") if isinstance(message, dict) else None
+    message = decoded.as_table(record.get("message"))
+    return message.get("stop_reason") if message is not None else None
 
 
 def _reply(record: dict[str, object]) -> tuple[str, int] | None:
     """The model of a real reply, and the tokens of context it was given."""
-    message = record.get("message")
-    if not isinstance(message, dict):
+    message = decoded.as_table(record.get("message"))
+    if message is None:
         return None
     model = message.get("model")
-    usage = message.get("usage")
-    if not isinstance(model, str) or model == _SYNTHETIC or not isinstance(usage, dict):
+    usage = decoded.as_table(message.get("usage"))
+    if not isinstance(model, str) or model == _SYNTHETIC or usage is None:
         return None
     return model, sum(n for key in _USAGE if isinstance(n := usage.get(key), int))
 

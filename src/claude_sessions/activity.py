@@ -7,13 +7,14 @@ session's. The format is Claude Code's own and may
 change, so a record or field that isn't as expected is skipped, not an error.
 """
 
-import json
 import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import final
+
+from claude_sessions import decoded
 
 # The tools that change a file, and the input naming it.
 _EDITS = {
@@ -49,7 +50,7 @@ def touches(lines: Iterable[str]) -> list[Touch]:
     found: list[Touch] = []
     commands: set[str] = set()  # The ids of the commands run, to find where each left it.
     for line in lines:
-        record = _record(line)
+        record = decoded.table(line)
         if record is None:
             continue
         cwd = _text(record, "cwd")
@@ -91,8 +92,8 @@ def read(projects_dir: Path, session_id: str) -> list[Touch]:
 
 def _use(part: dict[str, object], cwd: str, at: datetime) -> Touch | None:
     name = part.get("name")
-    tool_input = part.get("input")
-    if not isinstance(name, str) or not isinstance(tool_input, dict):
+    tool_input = decoded.as_table(part.get("input"))
+    if not isinstance(name, str) or tool_input is None:
         return None
     if name == _COMMAND:
         return RanIn(cwd, at)
@@ -100,23 +101,15 @@ def _use(part: dict[str, object], cwd: str, at: datetime) -> Touch | None:
     path = tool_input.get(key) if key is not None else None
     if not isinstance(path, str) or not path:
         return None
-    return Edited(os.path.normpath(os.path.join(cwd, path)), at)
+    return Edited(os.path.normpath(Path(cwd) / path), at)
 
 
 def _content(record: dict[str, object]) -> list[dict[str, object]]:
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if not isinstance(content, list):
+    message = decoded.as_table(record.get("message"))
+    content = decoded.as_list(message.get("content")) if message is not None else None
+    if content is None:
         return []
-    return [part for part in content if isinstance(part, dict)]
-
-
-def _record(line: str) -> dict[str, object] | None:
-    try:
-        record = json.loads(line)
-    except ValueError:
-        return None
-    return record if isinstance(record, dict) else None
+    return [part for item in content if (part := decoded.as_table(item)) is not None]
 
 
 def _time(record: dict[str, object]) -> datetime | None:

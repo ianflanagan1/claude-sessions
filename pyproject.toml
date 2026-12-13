@@ -3,7 +3,7 @@ name = "claude-sessions"
 version = "0.1.0"
 description = "Every Claude Code session running on this machine: where it is, what it's on and whether it needs you."
 requires-python = ">=3.13"
-dependencies = ["cli-kit"]
+dependencies = ["cli-kit", "msgspec>=0.19"]
 
 [project.scripts]
 claude-sessions = "claude_sessions.__main__:main"

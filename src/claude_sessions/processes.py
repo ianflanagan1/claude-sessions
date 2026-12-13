@@ -9,6 +9,10 @@ from typing import final
 
 # How `ps -o lstart=` writes a time, with its spacing made single.
 _LSTART = "%a %b %d %H:%M:%S %Y"
+# etime gives minutes and seconds, and hours too once it has run an hour.
+_FEWEST_PARTS, _MOST_PARTS = 2, 3
+# `ps -o etime=,lstart=` gives the two, separated by spaces.
+_FIELDS = 2
 
 
 @final
@@ -24,12 +28,14 @@ def parse(output: str) -> Process | None:
     """The process `ps -o etime=,lstart=` describes, on macOS or Linux, or None when the output
     isn't one. etime is the age as [[dd-]hh:]mm:ss."""
     fields = output.split(maxsplit=1)
-    if len(fields) != 2:
+    if len(fields) != _FIELDS:
         return None
     elapsed, started = fields
     days, _, clock = elapsed.rpartition("-")
     parts = clock.split(":")
-    if not (2 <= len(parts) <= 3) or not all(p.isdigit() for p in [*parts, days or "0"]):
+    if not (_FEWEST_PARTS <= len(parts) <= _MOST_PARTS) or not all(
+        p.isdigit() for p in [*parts, days or "0"]
+    ):
         return None
     seconds = 0
     for part in parts:
@@ -59,6 +65,7 @@ def describe(pid: int) -> Process | None:
             capture_output=True,
             text=True,
             env=os.environ | {"LC_ALL": "C"},
+            check=False,
         )
     except OSError:
         return None

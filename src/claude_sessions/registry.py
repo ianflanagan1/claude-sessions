@@ -2,12 +2,13 @@
 by the session and removed when it ends. A session that crashes leaves its record behind, so only
 those whose process is still running count."""
 
-import json
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import final
+
+from claude_sessions import decoded
 
 
 @final
@@ -35,33 +36,34 @@ class Entry:
 def parse(record: object) -> Entry | None:
     """The session a record describes, or None when it has no pid or session id. Any other field
     it lacks, or holds as the wrong type, is unknown."""
-    if not isinstance(record, dict):
+    table = decoded.as_table(record)
+    if table is None:
         return None
-    pid = record.get("pid")
-    session_id = record.get("sessionId")
+    pid = table.get("pid")
+    session_id = table.get("sessionId")
     if not isinstance(pid, int) or not isinstance(session_id, str):
         return None
     return Entry(
         pid=pid,
         session_id=session_id,
-        cwd=_text(record, "cwd"),
-        status=_text(record, "status"),
-        name=_text(record, "name"),
-        named_by=_text(record, "nameSource"),
-        updated=_time(record, "updatedAt"),
-        status_changed=_time(record, "statusUpdatedAt"),
-        entrypoint=_text(record, "entrypoint"),
-        process_started=_text(record, "procStart"),
+        cwd=_text(table, "cwd"),
+        status=_text(table, "status"),
+        name=_text(table, "name"),
+        named_by=_text(table, "nameSource"),
+        updated=_time(table, "updatedAt"),
+        status_changed=_time(table, "statusUpdatedAt"),
+        entrypoint=_text(table, "entrypoint"),
+        process_started=_text(table, "procStart"),
     )
 
 
 def running(sessions_dir: Path) -> list[Entry]:
     """The sessions recorded in sessions_dir whose process is still running. A file that can't be
     read as a record is skipped."""
-    entries = []
+    entries: list[Entry] = []
     for file in sorted(sessions_dir.glob("*.json")):
         try:
-            entry = parse(json.loads(file.read_text()))
+            entry = parse(decoded.table(file.read_text()))
         except (OSError, ValueError):
             continue
         if entry is not None and _alive(entry.pid):
