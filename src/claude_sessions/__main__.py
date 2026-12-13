@@ -41,6 +41,7 @@ anything it can't read is shown as unknown rather than failing. Colour is used o
 with FORCE_COLOR set, unless NO_COLOR is set.
 """
 
+import argparse
 import json
 import os
 import shutil
@@ -52,7 +53,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import assert_never
+from typing import assert_never, final
 
 from cli_kit import cli, outcome
 from cli_kit.colour import GREY, Style
@@ -78,37 +79,47 @@ _OWN_SESSION = "CLAUDE_CODE_SESSION_ID"
 _PLATFORMS = ("darwin", "linux")
 
 
-def main(argv: list[str] | None = None) -> int:
+@final
+class _Arguments(argparse.Namespace):
+    path: str | None = None
+    active: bool = False
+    changes: bool = False
+    close_archived: bool = False
+    json: bool = False
+
+
+def main() -> int:
+    """Runs the command as the command line asks, and returns its exit status."""
     parser = cli.ArgumentParser("claude-sessions", __doc__, add_help=True)
-    parser.add_argument(
+    _ = parser.add_argument(
         "path",
         nargs="?",
         help="list, count and close only sessions working in this directory or below it, . for "
-        "here; with --changes, a directory in the repository, here by default",
+        + "here; with --changes, a directory in the repository, here by default",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "-a",
         "--active",
         action="store_true",
         help="list only sessions waiting for you or busy, or with subagents running",
     )
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
+    _ = mode.add_argument(
         "--changes",
         action="store_true",
         help="which running sessions edited the uncommitted files in the repository at path",
     )
-    mode.add_argument(
+    _ = mode.add_argument(
         "--close-archived",
         action="store_true",
         help="end the idle sessions archived in VS Code or Cursor's Claude Code panel",
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "--json",
         action="store_true",
         help="with --changes, print it as JSON, alone, for other tools to read",
     )
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(sys.argv[1:], namespace=_Arguments())
     if args.json and not args.changes:
         parser.error("--json goes with --changes")
     if args.active and (args.changes or args.close_archived):
